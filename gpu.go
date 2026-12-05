@@ -11,6 +11,7 @@ type gpu struct {
 	peak     int
 	free     time.Duration
 	busy     time.Duration
+	held     bool
 }
 
 type pool struct {
@@ -90,10 +91,12 @@ func (p *pool) pick(id int, at time.Duration, wait bool) (int, time.Duration) {
 		}
 		group := p.gpus[start : start+width]
 		ready := at
+		held := false
 		for _, g := range group {
 			ready = max(ready, g.free)
+			held = held || g.held && g.model != id
 		}
-		if !wait && ready > at {
+		if !wait && (ready > at || held) {
 			continue
 		}
 		cost, changed := p.change(group, id)
