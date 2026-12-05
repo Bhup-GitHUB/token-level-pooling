@@ -96,10 +96,10 @@ func (p *pool) pick(id int, at time.Duration, wait bool) (int, time.Duration) {
 		if !wait && ready > at {
 			continue
 		}
-		if ready == at && group[0].model == id && group[width-1].model == id {
+		cost, changed := p.change(group, id)
+		if ready == at && !changed && group[0].model == id {
 			return start, at
 		}
-		cost, changed := p.change(group, id)
 		ready += cost
 		if best < 0 || ready < bestReady || ready == bestReady && bestChange && !changed {
 			best, bestReady, bestChange = start, ready, changed
