@@ -10,6 +10,10 @@ func dedicatedFloor(models []model) int {
 
 func dedicated(w workload, p *pool, t timing) result {
 	p.pinned = make([][]int, len(w.models))
+	requests := make([]int, len(w.models))
+	for _, r := range w.requests {
+		requests[r.model]++
+	}
 	var next int
 	for _, width := range []int{4, 1} {
 		for id, m := range w.models {
@@ -23,11 +27,11 @@ func dedicated(w workload, p *pool, t timing) result {
 		best, weight := -1, 0.0
 		for id, m := range w.models {
 			load := m.weight / float64(len(p.pinned[id]))
-			if m.gpus <= len(p.gpus)-next && load > weight {
+			if len(p.pinned[id]) < requests[id] && load > weight {
 				best, weight = id, load
 			}
 		}
-		if best < 0 {
+		if best < 0 || w.models[best].gpus > len(p.gpus)-next {
 			break
 		}
 		p.pinned[best] = append(p.pinned[best], next)
