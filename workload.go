@@ -63,3 +63,41 @@ func generate(models int, rate float64, duration time.Duration, seed int64) work
 	slices.SortStableFunc(w.requests, func(a, b request) int { return cmp.Compare(a.at, b.at) })
 	return w
 }
+
+func expectedActive(models int, rate float64, lifetime time.Duration) float64 {
+	return -float64(models) * math.Expm1(-rate*lifetime.Seconds())
+}
+
+func active(models int, rate float64, lifetime, duration time.Duration, seed int64) float64 {
+	type event struct {
+		at    time.Duration
+		delta int
+	}
+	rng := rand.New(rand.NewSource(seed))
+	var total float64
+	for range models {
+		var events []event
+		for at := -lifetime; ; {
+			gap := rng.ExpFloat64() / rate * float64(time.Second)
+			if gap >= float64(duration)-float64(at) {
+				break
+			}
+			at += max(1, time.Duration(gap))
+			events = append(events, event{max(0, at), 1}, event{min(duration, at+lifetime), -1})
+		}
+		if len(events) == 0 {
+			continue
+		}
+		slices.SortFunc(events, func(a, b event) int { return cmp.Compare(a.at, b.at) })
+		var last time.Duration
+		inFlight := 0
+		for _, e := range events {
+			if inFlight > 0 {
+				total += float64(e.at - last)
+			}
+			inFlight += e.delta
+			last = e.at
+		}
+	}
+	return total / float64(duration)
+}

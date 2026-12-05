@@ -27,6 +27,22 @@ func command(args []string) error {
 	case "-h", "--help", "help":
 		fmt.Println(usage)
 		return nil
+	case "active":
+		fs := flag.NewFlagSet(name, flag.ContinueOnError)
+		models := fs.Int("models", 50, "number of models")
+		rate := fs.Float64("lambda", 0.037, "arrivals per second per model")
+		lifetime := fs.Duration("time", 16790*time.Millisecond, "request lifetime")
+		window := fs.Duration("duration", time.Hour, "measurement window")
+		seed := fs.Int64("seed", 1, "random seed")
+		if err := parse(fs, args[1:]); err != nil {
+			return err
+		}
+		if *models < 1 || !positive(*rate) || *lifetime <= 0 || *window <= 0 {
+			return errors.New("models, lambda, time, and duration must be positive")
+		}
+		fmt.Printf("Active models  Expected %.2f  Simulated %.2f\n",
+			expectedActive(*models, *rate, *lifetime), active(*models, *rate, *lifetime, *window, *seed))
+		return nil
 	case "run", "minimize", "compare", "sweep-switch":
 	default:
 		return fmt.Errorf("unknown command %q", name)
