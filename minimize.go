@@ -31,9 +31,22 @@ func (s simulation) run(w workload, policy string, gpus int) (result, error) {
 
 func (s simulation) minimize(w workload, policy string) (int, result, error) {
 	low, limit := 1, 0
+	target := w.tokens - w.tokens/100
+	ideal := 0
 	counts := make([]int, len(w.models))
 	for _, r := range w.requests {
 		counts[r.model]++
+		last := r.at + s.prefill(r.prompt)
+		for i := range r.output {
+			end := last + s.token
+			if end <= r.deadline(i, last, s.timing) {
+				ideal++
+			}
+			last = end
+		}
+	}
+	if ideal < target {
+		return 0, result{}, fmt.Errorf("%s cannot meet 99%% on time", policy)
 	}
 	if policy == "dedicated" {
 		low = dedicatedFloor(w.models)
@@ -52,7 +65,7 @@ func (s simulation) minimize(w workload, policy string) (int, result, error) {
 			r, _ = s.run(w, policy, gpus)
 			tried[gpus] = r
 		}
-		return r.onTime >= w.tokens-w.tokens/100
+		return r.onTime >= target
 	}
 	hi := low
 	for hi < limit && !passes(hi) {

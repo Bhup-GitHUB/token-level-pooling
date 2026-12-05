@@ -31,7 +31,6 @@ type tally struct {
 }
 
 func (s *tally) token(r request, index int, last, end time.Duration, t timing) {
-	deadline := r.at + t.ttft + time.Duration(index)*t.tbt
 	if index == 0 {
 		s.first = append(s.first, end-r.at)
 	} else {
@@ -40,9 +39,8 @@ func (s *tally) token(r request, index int, last, end time.Duration, t timing) {
 		}
 		s.gaps[end-last]++
 		s.steps++
-		deadline = min(deadline, last+t.tbt)
 	}
-	if end <= deadline {
+	if end <= r.deadline(index, last, t) {
 		s.onTime++
 	}
 }

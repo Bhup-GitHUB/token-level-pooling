@@ -58,24 +58,24 @@ func (p *pool) load(g *gpu, id int) {
 	g.model = id
 }
 
-func (p *pool) change(group []gpu, id int) (time.Duration, bool) {
+func (p *pool) change(group []gpu, id int) (time.Duration, bool, bool) {
 	changed, warm := false, true
 	for _, g := range group {
 		changed = changed || g.model >= 0 && g.model != id
 		warm = warm && slices.Contains(g.resident, id)
 	}
 	if !changed {
-		return 0, false
+		return 0, false, warm
 	}
-	if p.prefetch && warm && p.switches%2 == 1 {
-		return 0, true
+	if p.prefetch && p.switches%2 == 1 {
+		return 0, true, warm
 	}
-	return p.cost, true
+	return p.cost, true, warm
 }
 
 func (p *pool) pick(id int, at time.Duration, wait bool) (int, time.Duration) {
 	width := p.models[id].gpus
-	best, bestChange := -1, true
+	best, bestRank := -1, 0
 	var bestReady time.Duration
 	groups := len(p.gpus) / width
 	if p.pinned != nil {
@@ -99,13 +99,19 @@ func (p *pool) pick(id int, at time.Duration, wait bool) (int, time.Duration) {
 		if !wait && (ready > at || held) {
 			continue
 		}
-		cost, changed := p.change(group, id)
+		cost, changed, warm := p.change(group, id)
 		if ready == at && !changed && group[0].model == id {
 			return start, at
 		}
 		ready += cost
-		if best < 0 || ready < bestReady || ready == bestReady && bestChange && !changed {
-			best, bestReady, bestChange = start, ready, changed
+		rank := 0
+		if !changed {
+			rank = 2
+		} else if warm && p.prefetch {
+			rank = 1
+		}
+		if best < 0 || ready < bestReady || ready == bestReady && rank > bestRank {
+			best, bestReady, bestRank = start, ready, rank
 		}
 	}
 	return best, bestReady
@@ -113,7 +119,7 @@ func (p *pool) pick(id int, at time.Duration, wait bool) (int, time.Duration) {
 
 func (p *pool) run(id, start int, at, work time.Duration) time.Duration {
 	group := p.gpus[start : start+p.models[id].gpus]
-	cost, changed := p.change(group, id)
+	cost, changed, _ := p.change(group, id)
 	if changed {
 		p.switches++
 	}
@@ -135,4 +141,12 @@ type timing struct {
 
 func (t timing) prefill(prompt int) time.Duration {
 	return max(1, time.Duration(float64(prompt)*float64(time.Second)/t.prefillRate))
+}
+
+func (r request) deadline(index int, last time.Duration, t timing) time.Duration {
+	limit := r.at + t.ttft + time.Duration(index)*t.tbt
+	if index > 0 {
+		return min(limit, last+t.tbt)
+	}
+	return limit
 }

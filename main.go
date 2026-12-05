@@ -56,7 +56,7 @@ func command(args []string) error {
 	decode := fs.Float64("decode-rate", 40, "output tokens per second")
 	ttft := fs.Duration("ttft", 10*time.Second, "first token target")
 	tbt := fs.Duration("tbt", 100*time.Millisecond, "time between tokens target")
-	prefetch := fs.Bool("prefetch", false, "hide alternating resident model switches")
+	prefetch := fs.Bool("prefetch", false, "hide every second model switch")
 	switchMS := new(float64)
 	if name != "sweep-switch" {
 		switchMS = fs.Float64("switch_ms", 10, "milliseconds per model switch")

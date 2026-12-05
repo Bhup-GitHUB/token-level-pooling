@@ -32,11 +32,7 @@ type step struct {
 func (q *queue) work(now time.Duration, t timing) (time.Duration, time.Duration, bool) {
 	deadline := time.Duration(math.MaxInt64)
 	for _, r := range q.batch {
-		limit := r.at + t.ttft + time.Duration(r.index)*t.tbt
-		if r.index > 0 {
-			limit = min(limit, r.last+t.tbt)
-		}
-		deadline = min(deadline, limit)
+		deadline = min(deadline, r.deadline(r.index, r.last, t))
 	}
 	if len(q.pending) > 0 && len(q.batch) < 8 {
 		r := q.pending[0]
@@ -73,7 +69,11 @@ func choose(queues []queue, p *pool, cursor int, now time.Duration, t timing) st
 }
 
 func perToken(w workload, p *pool, t timing) result {
+	if p.cost >= max(t.ttft, t.tbt) {
+		return perRequest(w, p, t)
+	}
 	var s tally
+	hold := p.cost >= t.tbt/2-t.token
 	queues := make([]queue, len(w.models))
 	for id, m := range w.models {
 		weight := math.Round(2 * math.Sqrt(m.weight/w.models[0].weight))
@@ -118,7 +118,7 @@ func perToken(w workload, p *pool, t timing) result {
 				cursor = (work.id + 1) % len(queues)
 			}
 			for i := work.gpu; i < work.gpu+w.models[work.id].gpus; i++ {
-				p.gpus[i].held = len(q.batch) > 0 && p.cost+t.token > t.tbt
+				p.gpus[i].held = hold && len(q.batch) > 0
 			}
 		}
 		event := never
