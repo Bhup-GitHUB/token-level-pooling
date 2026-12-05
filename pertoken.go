@@ -70,6 +70,7 @@ func choose(queues []queue, p *pool, cursor int, now time.Duration, t timing) st
 
 func perToken(w workload, p *pool, t timing) result {
 	if p.cost >= max(t.ttft, t.tbt) {
+		p.prefetch = false
 		return perRequest(w, p, t)
 	}
 	var s tally
@@ -132,5 +133,12 @@ func perToken(w workload, p *pool, t timing) result {
 		}
 		now = event
 	}
-	return s.result(w, p)
+	r := s.result(w, p)
+	if p.cost == 0 && r.onTime < w.tokens-w.tokens/100 {
+		whole := perRequest(w, newPool(len(p.gpus), w.models, 0, false), t)
+		if whole.onTime > r.onTime {
+			return whole
+		}
+	}
+	return r
 }
